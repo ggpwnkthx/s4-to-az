@@ -19,15 +19,21 @@ network traffic on the syncing machine.
 
 ## How it works
 
-```
-  MEGA S4 bucket                 Azure Blob container
-  ┌──────────────┐              ┌────────────────────┐
-  │  video.mp4   │──presigned──▶│  Put Blob From URL │
-  │  (4 GiB)     │   URL        │  (or block copies) │
-  └──────────────┘              └────────────────────┘
-        │                                 ▲
-        │  list objects (SigV4)           │  list blobs + metadata
-        └─────────────────────────────────┘
+```mermaid
+flowchart LR
+    app["s4sync"]
+
+    subgraph s4["MEGA S4 bucket"]
+        obj["video.mp4<br/>(4 GiB)"]
+    end
+
+    subgraph azure["Azure Blob container"]
+        put["Put Blob From URL<br/>(or block copies)"]
+    end
+
+    app -- "list objects (SigV4)" --> obj
+    app -- "list blobs + metadata" --> put
+    obj -- "presigned URL" --> put
 ```
 
 1. **Preflight** – list one page of the bucket, check the container, and
