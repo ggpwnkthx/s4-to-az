@@ -69,6 +69,14 @@ curl -fL -o s4-to-az "https://github.com/ggpwnkthx/s4-to-az/releases/latest/down
 curl.exe -fL -o s4-to-az.exe "https://github.com/ggpwnkthx/s4-to-az/releases/latest/download/s4-to-az-windows-$(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }).exe"
 ```
 
+`curl.exe` ships with Windows 10 1803 and newer (`curl` without the `.exe` is
+an alias for `Invoke-WebRequest` in Windows PowerShell 5.1, hence the suffix).
+On an older or hardened system without it, use `Invoke-WebRequest` instead:
+
+```powershell
+Invoke-WebRequest -Uri "https://github.com/ggpwnkthx/s4-to-az/releases/latest/download/s4-to-az-windows-$(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }).exe" -OutFile s4-to-az.exe
+```
+
 `uname -m` reports `x86_64` on Intel and `arm64` (macOS) or `aarch64` (Linux)
 on ARM; the `sed` calls map those onto the asset names. On an unsupported
 architecture `curl -f` fails on the 404 instead of writing a bogus file.
