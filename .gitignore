@@ -2,8 +2,8 @@ node_modules/
 dist/
 
 # A local config file may contain credentials.
-s4sync.toml
-s4sync.local.toml
+s4-to-az.toml
+s4-to-az.local.toml
 *.log
 *.ndjson
 .DS_Store

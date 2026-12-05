@@ -1,8 +1,8 @@
-# s4sync
+# s4-to-az
 
 Server-side incremental copy from **MEGA S4** to **Azure Blob Storage**.
 
-`s4sync` mirrors a MEGA S4 bucket into an Azure Blob container. The bytes never
+`s4-to-az` mirrors a MEGA S4 bucket into an Azure Blob container. The bytes never
 travel through the machine that runs the app: Azure pulls every object straight
 from S4 using presigned URLs, so a 60 TB sync costs you a few kilobytes of
 network traffic on the syncing machine.
@@ -21,7 +21,7 @@ network traffic on the syncing machine.
 
 ```mermaid
 flowchart LR
-    app["s4sync"]
+    app["s4-to-az"]
 
     subgraph s4["MEGA S4 bucket"]
         obj["video.mp4<br/>(4 GiB)"]
@@ -64,7 +64,7 @@ Requirements: [Bun](https://bun.sh) 1.4 or newer.
 
 ```bash
 bun install
-bun run build          # produces dist/s4sync (single binary)
+bun run build          # produces dist/s4-to-az (single binary)
 ```
 
 ### Prebuilt binaries
@@ -76,15 +76,15 @@ with a `SHA256SUMS` file:
 
 | Asset | Platform |
 |---|---|
-| `s4sync-linux-x64` | Linux x86-64 |
-| `s4sync-linux-arm64` | Linux arm64 |
-| `s4sync-macos-arm64` | macOS Apple silicon |
-| `s4sync-macos-x64` | macOS Intel |
-| `s4sync-windows-x64.exe` | Windows x86-64 |
-| `s4sync-windows-arm64.exe` | Windows arm64 |
+| `s4-to-az-linux-x64` | Linux x86-64 |
+| `s4-to-az-linux-arm64` | Linux arm64 |
+| `s4-to-az-macos-arm64` | macOS Apple silicon |
+| `s4-to-az-macos-x64` | macOS Intel |
+| `s4-to-az-windows-x64.exe` | Windows x86-64 |
+| `s4-to-az-windows-arm64.exe` | Windows arm64 |
 
 The binaries are **not code signed**: macOS needs a Gatekeeper exception
-(`xattr -d com.apple.quarantine s4sync-macos-arm64`) and Windows SmartScreen
+(`xattr -d com.apple.quarantine s4-to-az-macos-arm64`) and Windows SmartScreen
 warns on first run. Build from source with `bun run build` to avoid that.
 
 ### MEGA S4 credentials
@@ -111,7 +111,7 @@ An endpoint that is an IP address always uses the path style.
 
 #### Why the signing is done by hand
 
-`s4sync` signs its own SigV4 requests instead of using Bun's `S3Client`.
+`s4-to-az` signs its own SigV4 requests instead of using Bun's `S3Client`.
 Bun signs with `UNSIGNED-PAYLOAD`, while MEGA computes the SHA-256 of the
 request body - the two sides then derive different signatures and S4 answers
 `SignatureDoesNotMatch`. Our signer produces byte-identical signatures to the
@@ -126,7 +126,7 @@ There is one asymmetry to know about, because it bites:
 | Presigned URL (query auth) | `UNSIGNED-PAYLOAD` | Nobody can hash the body of a URL that Azure fetches, so the hash has to be stated in the URL |
 
 A presigned URL therefore carries `X-Amz-Content-Sha256=UNSIGNED-PAYLOAD` in
-its query string. If a server rejects the URL, `s4sync` tries the other form
+its query string. If a server rejects the URL, `s4-to-az` tries the other form
 and remembers what worked.
 
 ### Azure storage account
@@ -146,24 +146,24 @@ required: the app signs its own requests.
 ## Usage
 
 ```
-s4sync <command> [options]
+s4-to-az <command> [options]
 ```
 
 | Command | What it does |
 |---|---|
-| `s4sync sync` | Copy the changed objects (this is the default) |
-| `s4sync plan` | Show what would change, without changing anything |
-| `s4sync verify` | Compare both sides and report mismatches |
-| `s4sync status` | Show a summary of the last run |
-| `s4sync doctor` | Check credentials, connectivity and the copy path |
-| `s4sync explain <key>` | Explain what would happen to a single key |
-| `s4sync init` | Create a config file interactively |
-| `s4sync completions <shell>` | Print a shell completion script |
-| `s4sync help [command]` | Show help |
+| `s4-to-az sync` | Copy the changed objects (this is the default) |
+| `s4-to-az plan` | Show what would change, without changing anything |
+| `s4-to-az verify` | Compare both sides and report mismatches |
+| `s4-to-az status` | Show a summary of the last run |
+| `s4-to-az doctor` | Check credentials, connectivity and the copy path |
+| `s4-to-az explain <key>` | Explain what would happen to a single key |
+| `s4-to-az init` | Create a config file interactively |
+| `s4-to-az completions <shell>` | Print a shell completion script |
+| `s4-to-az help [command]` | Show help |
 
 ### The config file
 
-Instead of repeating flags, describe an environment once in `s4sync.toml`:
+Instead of repeating flags, describe an environment once in `s4-to-az.toml`:
 
 ```toml
 default_profile = "prod"
@@ -192,21 +192,21 @@ azure_connection_string = "DefaultEndpointsProtocol=https;AccountName=...;Accoun
 Then:
 
 ```bash
-s4sync plan --profile prod
-s4sync sync --profile staging
+s4-to-az plan --profile prod
+s4-to-az sync --profile staging
 ```
 
-The profile is chosen by `--profile` or by `default_profile`. `S4SYNC_PROFILE`
+The profile is chosen by `--profile` or by `default_profile`. `S4TOAZ_PROFILE`
 does **not** select the profile (it is applied after the config file is
 merged), so always pass `--profile` explicitly.
 
 The config file is looked up in this order:
 
 1. `--config <path>`
-2. `$S4SYNC_CONFIG`
-3. `./s4sync.toml`
-4. `$XDG_CONFIG_HOME/s4sync/config.toml`
-5. `~/.config/s4sync/config.toml`
+2. `$S4TOAZ_CONFIG`
+3. `./s4-to-az.toml`
+4. `$XDG_CONFIG_HOME/s4-to-az/config.toml`
+5. `~/.config/s4-to-az/config.toml`
 
 **Precedence:** flags beat environment variables, which beat the config file,
 which beats the built-in defaults.
@@ -216,17 +216,17 @@ history, so keep it out of the config file:
 
 - `s4_secret_key_env = "S4_SECRET_ACCESS_KEY"` reads the value from an
   environment variable.
-- `credentials_file = "~/.config/s4sync/credentials"` reads it from a file with
+- `credentials_file = "~/.config/s4-to-az/credentials"` reads it from a file with
   `key = value` lines (`chmod 600` it).
 
-`s4sync` warns when it finds a secret in plain text in a config file.
+`s4-to-az` warns when it finds a secret in plain text in a config file.
 
 ### Every profile in one go
 
 ```bash
-s4sync sync --all-profiles
-s4sync plan --all-profiles
-s4sync doctor --all-profiles
+s4-to-az sync --all-profiles
+s4-to-az plan --all-profiles
+s4-to-az doctor --all-profiles
 ```
 
 `--all-profiles` runs the command once for every `[profiles.<name>]` table of
@@ -244,10 +244,10 @@ It works with `sync`, `plan`, `verify`, `doctor` and `explain`.
 - `--all-profiles` cannot be combined with `--profile`, needs a config file
   with at least one profile, and is refused for `status`, `init` and
   `completions`.
-- `--log-file` is made per profile: `s4sync.ndjson` becomes
-  `s4sync.<profile>.ndjson`, so the profiles do not share one NDJSON file.
+- `--log-file` is made per profile: `s4-to-az.ndjson` becomes
+  `s4-to-az.<profile>.ndjson`, so the profiles do not share one NDJSON file.
 - The last-run record of `status` is per profile too
-  (`~/.local/state/s4sync/profiles/<profile>.json`); `s4sync status --profile prod`
+  (`~/.local/state/s4-to-az/profiles/<profile>.json`); `s4-to-az status --profile prod`
   shows the record of that profile. A single-profile run keeps writing the
   global `last-run.json`.
 - With `--output json` one document per profile is printed on stdout; the
@@ -256,17 +256,17 @@ It works with `sync`, `plan`, `verify`, `doctor` and `explain`.
 This is what a nightly schedule looks like:
 
 ```ini
-# /etc/systemd/system/s4sync.service
+# /etc/systemd/system/s4-to-az.service
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/s4sync sync --all-profiles --no-progress \
-  --config /etc/s4sync/s4sync.toml --log-file /var/log/s4sync/s4sync.ndjson
+ExecStart=/usr/local/bin/s4-to-az sync --all-profiles --no-progress \
+  --config /etc/s4-to-az/s4-to-az.toml --log-file /var/log/s4-to-az/s4-to-az.ndjson
 ```
 
 ### The setup wizard
 
 ```bash
-s4sync init
+s4-to-az init
 ```
 
 Asks for the region, bucket, keys, container and tier, validates the container
@@ -307,8 +307,8 @@ key.
 | `--max-attempts` | – | `6` | Attempts per request |
 | `--max-object-retries` | – | `3` | Retries for an object that failed transiently |
 | `--presign-expiry` | – | `3600` | Presigned URL lifetime in seconds |
-| `--config` | `S4SYNC_CONFIG` | – | Path to a config file |
-| `--profile` | `S4SYNC_PROFILE` | – | Config file profile to use |
+| `--config` | `S4TOAZ_CONFIG` | – | Path to a config file |
+| `--profile` | `S4TOAZ_PROFILE` | – | Config file profile to use |
 | `--all-profiles` | – | off | Run the command once for every profile, one after another |
 | `--yes` | – | off | Assume yes for confirmations |
 | `--output` | – | `text` | `text` or `json` |
@@ -323,16 +323,16 @@ Sizes accept `256MiB`, `1GiB`, `500MB` or a plain byte count.
 
 ```bash
 # 0. Check that everything is wired up.
-s4sync doctor --profile prod
+s4-to-az doctor --profile prod
 
 # 1. Look at the plan without touching anything.
-s4sync plan --profile prod
+s4-to-az plan --profile prod
 
 # 2. Sync a small subtree first.
-s4sync sync --profile prod --prefix videos/2024/
+s4-to-az sync --profile prod --prefix videos/2024/
 
 # 3. The whole bucket.
-s4sync sync --profile prod
+s4-to-az sync --profile prod
 ```
 
 `plan` prints the counts and bytes per class and the largest objects. With
@@ -343,7 +343,7 @@ plan.
 ### Checking the setup
 
 ```bash
-s4sync doctor
+s4-to-az doctor
 ```
 
 ```
@@ -354,7 +354,7 @@ Doctor
   ✓ Region pairing: S4 is in eu-central-1, an Azure storage account in westeurope is closest
       → Put the storage account in westeurope to keep the transfer fast and cheap.
   ✓ Ranged GET: S4 answers ranged GETs on presigned URLs (videos/clip.mp4)
-  ✓ Copy from URL: not tested (run 's4sync doctor --write' to test it)
+  ✓ Copy from URL: not tested (run 's4-to-az doctor --write' to test it)
 ```
 
 `--write` also copies a small object from S4 to a temporary blob and deletes it
@@ -363,7 +363,7 @@ again, which proves that Azure can pull from your bucket.
 ### Why was this object copied?
 
 ```bash
-s4sync explain videos/clip.mp4
+s4-to-az explain videos/clip.mp4
 ```
 
 ```
@@ -383,23 +383,23 @@ Explain: videos/clip.mp4
 ### Machine readable output
 
 ```bash
-s4sync plan --output json | jq '.summary.new'
-s4sync status --output json | jq '.lastRun.exitCode'
-s4sync verify --output json | jq '.mismatches'
+s4-to-az plan --output json | jq '.summary.new'
+s4-to-az status --output json | jq '.lastRun.exitCode'
+s4-to-az verify --output json | jq '.mismatches'
 ```
 
 ### Shell completion
 
 ```bash
-s4sync completions bash > /etc/bash_completion.d/s4sync
-s4sync completions zsh  > "${fpath[1]}/_s4sync"
-s4sync completions fish > ~/.config/fish/completions/s4sync.fish
+s4-to-az completions bash > /etc/bash_completion.d/s4-to-az
+s4-to-az completions zsh  > "${fpath[1]}/_s4-to-az"
+s4-to-az completions fish > ~/.config/fish/completions/s4-to-az.fish
 ```
 
 ### Example
 
 ```bash
-s4sync sync \
+s4-to-az sync \
   --azure-connection-string "$AZURE_STORAGE_CONNECTION_STRING" \
   --container media-backup \
   --s4-access-key "$S4_ACCESS_KEY_ID" \
@@ -409,14 +409,14 @@ s4sync sync \
   --dest-prefix s4/ \
   --tier Cool \
   --concurrency 64 \
-  --log-file /var/log/s4sync.ndjson
+  --log-file /var/log/s4-to-az.ndjson
 ```
 
 ---
 
 ## How change detection works
 
-Every blob written by `s4sync` carries three metadata entries:
+Every blob written by `s4-to-az` carries three metadata entries:
 
 | Metadata | Meaning |
 |---|---|
@@ -439,7 +439,7 @@ state is in the blob metadata, there is **no local state file**: the app is
 stateless and safe to run from anywhere.
 
 **Adopt** is for blobs that another tool wrote (an earlier `rclone` run, for
-example). `s4sync` trusts the size, records the S4 metadata and leaves the
+example). `s4-to-az` trusts the size, records the S4 metadata and leaves the
 content alone. Pass `--recopy-unknown` to copy those blobs instead. Setting the
 metadata replaces the whole metadata set of the blob, so keep that in mind if
 the blob was written by a tool that stores its own metadata.
@@ -461,7 +461,7 @@ Objects larger than `--single-shot-max` are copied block by block:
    than 50,000 blocks.
 2. Block IDs are deterministic: `base64("<8 char etag hash>-<6 digit index>")`.
    All IDs have the same length, as Azure requires.
-3. Before staging, `s4sync` asks Azure for the *uncommitted* blocks of the
+3. Before staging, `s4-to-az` asks Azure for the *uncommitted* blocks of the
    blob and **reuses the ones that are already there**. Because the ID
    contains a hash of the ETag, blocks from a previous version of the object
    are never reused.
@@ -484,7 +484,7 @@ Not every failure is permanent. A busy or throttling Azure answers with a
 when Azure cannot read the source it reports the reason in the
 `x-ms-copy-source-error-code` header, sometimes with a plain `400` status.
 
-`s4sync` tells those apart from real errors - a bad blob name, a missing
+`s4-to-az` tells those apart from real errors - a bad blob name, a missing
 source, a source condition that was not met - and retries only the temporary
 ones:
 
@@ -536,7 +536,7 @@ az storage container update --name my-container --account-name mystorage \
 On a TTY the progress line is rewritten in place:
 
 ```
-[s4sync] 128/1024 objects (12.5%) 18.4 GiB/60.0 GiB at 412.0 MiB/s eta 1h 42m inflight=64 retries=2 failed=0
+[s4-to-az] 128/1024 objects (12.5%) 18.4 GiB/60.0 GiB at 412.0 MiB/s eta 1h 42m inflight=64 retries=2 failed=0
 ```
 
 Without a TTY a plain text line is printed every few seconds, so the output
@@ -552,7 +552,7 @@ string of presigned URLs (which contains the signature) is stripped.
 
 `--output json` turns the output of `plan`, `verify`, `status` and `doctor`
 into a machine readable document on stdout - the progress messages move to
-stderr, so `s4sync plan --output json | jq` always works. `--no-progress` and
+stderr, so `s4-to-az plan --output json | jq` always works. `--no-progress` and
 `--quiet` cut the chatter down further.
 
 ### Exit codes
@@ -615,13 +615,13 @@ and aggregates the exit code.
 ### Integration test (opt-in)
 
 `test/integration.test.ts` runs against a real bucket and a real container.
-It is skipped unless `S4SYNC_INTEGRATION=1` is set:
+It is skipped unless `S4TOAZ_INTEGRATION=1` is set:
 
 ```bash
-export S4SYNC_INTEGRATION=1
+export S4TOAZ_INTEGRATION=1
 export S4_ACCESS_KEY_ID=... S4_SECRET_ACCESS_KEY=... S4_BUCKET=...
 export AZURE_STORAGE_CONNECTION_STRING=...
-export AZURE_CONTAINER=s4sync-integration
+export AZURE_CONTAINER=s4-to-az-integration
 bun test test/integration.test.ts
 ```
 
@@ -635,7 +635,7 @@ hand and checking that they are reused), verifies and cleans up after itself.
 ## Troubleshooting
 
 ```bash
-s4sync doctor
+s4-to-az doctor
 ```
 
 The doctor checks the credentials, the Azure access, the region pairing, the
@@ -653,12 +653,12 @@ signature did not match. Either:
 
 **`403 Forbidden` on a presigned URL** means S4 did not accept the signature
 of the URL. The self test tries both payload hash forms, so this normally
-means the secret access key or the region is wrong. `s4sync doctor` shows
+means the secret access key or the region is wrong. `s4-to-az doctor` shows
 which of the two it was.
 
 **Azure says `CannotVerifyCopySource`** when it cannot fetch the presigned
-URL. `s4sync` then refreshes the URL and retries; if it keeps failing, run
-`s4sync doctor` to see the underlying S4 error.
+URL. `s4-to-az` then refreshes the URL and retries; if it keeps failing, run
+`s4-to-az doctor` to see the underlying S4 error.
 
 ---
 
@@ -700,7 +700,7 @@ test/
 - [`@azure/storage-blob`](https://www.npmjs.com/package/@azure/storage-blob) -
   the Azure REST API client.
 - [`@clack/prompts`](https://www.npmjs.com/package/@clack/prompts) - the
-  interactive prompts of `s4sync init` and the deletion confirmation.
+  interactive prompts of `s4-to-az init` and the deletion confirmation.
 
 The AWS SDK is only a **development** dependency: the test suite compares our
 SigV4 signatures against `@aws-sdk/client-s3` to make sure they stay

@@ -32,11 +32,11 @@ afterEach(() => {
   answers = [];
 });
 
-describe("s4sync init", () => {
+describe("s4-to-az init", () => {
   test("writes a config file from the answers", async () => {
     const { runInit } = await import("../src/init.ts");
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-init-"));
-    const path = join(dir, "s4sync.toml");
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-init-"));
+    const path = join(dir, "s4-to-az.toml");
 
     answers = [
       "eu-central-1", // region
@@ -77,8 +77,8 @@ describe("s4sync init", () => {
 
   test("can store the secret in the file", async () => {
     const { runInit } = await import("../src/init.ts");
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-init-"));
-    const path = join(dir, "s4sync.toml");
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-init-"));
+    const path = join(dir, "s4-to-az.toml");
 
     answers = [
       "ca-central-1",
@@ -108,8 +108,8 @@ describe("s4sync init", () => {
 
   test("cancelling writes nothing", async () => {
     const { runInit } = await import("../src/init.ts");
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-init-"));
-    const path = join(dir, "s4sync.toml");
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-init-"));
+    const path = join(dir, "s4-to-az.toml");
 
     answers = [Symbol.for("clack:cancel")];
 
@@ -124,8 +124,8 @@ describe("s4sync init", () => {
 
   test("declining the write leaves the file alone", async () => {
     const { runInit } = await import("../src/init.ts");
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-init-"));
-    const path = join(dir, "s4sync.toml");
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-init-"));
+    const path = join(dir, "s4-to-az.toml");
 
     answers = [
       "eu-central-1",

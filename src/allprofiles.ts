@@ -45,8 +45,8 @@ export function resolveProfiles(
   if (!path) {
     throw new ConfigError([
       "--all-profiles needs a config file with [profiles.<name>] tables, but none was found " +
-        "(looked at --config, $S4SYNC_CONFIG, ./s4sync.toml, $XDG_CONFIG_HOME/s4sync/config.toml " +
-        "and ~/.config/s4sync/config.toml)",
+        "(looked at --config, $S4TOAZ_CONFIG, ./s4-to-az.toml, $XDG_CONFIG_HOME/s4-to-az/config.toml " +
+        "and ~/.config/s4-to-az/config.toml)",
     ]);
   }
 
@@ -97,7 +97,7 @@ export function safeProfileName(profile: string): string {
 /**
  * Derive the log file of one profile, so that the profiles of a single
  * `--all-profiles` run do not all append to the same NDJSON file:
- * "/var/log/s4sync.ndjson" + "vra" -> "/var/log/s4sync.vra.ndjson".
+ * "/var/log/s4-to-az.ndjson" + "vra" -> "/var/log/s4-to-az.vra.ndjson".
  */
 export function perProfileLogFile(logFile: string, profile: string): string {
   const safe = safeProfileName(profile);

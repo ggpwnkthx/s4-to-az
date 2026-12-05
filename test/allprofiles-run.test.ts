@@ -45,7 +45,7 @@ function spawnApp(args: string[], dir: string): Promise<RunResult> {
   // The environment beats the config file, so no stray S4/AZURE variable may
   // leak into the test.
   for (const key of Object.keys(env)) {
-    if (/^(S4_|AZURE_|S4SYNC_)/.test(key)) delete env[key];
+    if (/^(S4_|AZURE_|S4TOAZ_)/.test(key)) delete env[key];
   }
 
   const script = join(process.cwd(), "src", "index.ts");
@@ -63,7 +63,7 @@ function spawnApp(args: string[], dir: string): Promise<RunResult> {
 }
 
 function writeConfig(dir: string): string {
-  const path = join(dir, "s4sync.toml");
+  const path = join(dir, "s4-to-az.toml");
   writeFileSync(
     path,
     `
@@ -99,9 +99,9 @@ container = "Not_A_Valid_Name"
 
 describe("--all-profiles", () => {
   test("runs every profile, keeps going after a failure and aggregates the exit code", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-all-run-"));
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-all-run-"));
     const config = writeConfig(dir);
-    const logFile = join(dir, "s4sync.ndjson");
+    const logFile = join(dir, "s4-to-az.ndjson");
 
     const result = await spawnApp(
       [
@@ -133,18 +133,18 @@ describe("--all-profiles", () => {
     expect(azure.blob("beta/small.txt")?.content.length).toBe(11);
 
     // Every profile got its own log file.
-    expect(existsSync(join(dir, "s4sync.alpha.ndjson"))).toBe(true);
-    expect(existsSync(join(dir, "s4sync.beta.ndjson"))).toBe(true);
+    expect(existsSync(join(dir, "s4-to-az.alpha.ndjson"))).toBe(true);
+    expect(existsSync(join(dir, "s4-to-az.beta.ndjson"))).toBe(true);
     expect(existsSync(logFile)).toBe(false);
 
     // ... and its own run state, so "status --profile" stays meaningful.
-    expect(existsSync(join(dir, "state", "s4sync", "profiles", "alpha.json"))).toBe(true);
-    expect(existsSync(join(dir, "state", "s4sync", "profiles", "beta.json"))).toBe(true);
-    expect(existsSync(join(dir, "state", "s4sync", "last-run.json"))).toBe(false);
+    expect(existsSync(join(dir, "state", "s4-to-az", "profiles", "alpha.json"))).toBe(true);
+    expect(existsSync(join(dir, "state", "s4-to-az", "profiles", "beta.json"))).toBe(true);
+    expect(existsSync(join(dir, "state", "s4-to-az", "last-run.json"))).toBe(false);
   }, 60_000);
 
   test("refuses to be combined with --profile", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-all-run-"));
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-all-run-"));
     const config = writeConfig(dir);
     const result = await spawnApp(
       ["sync", "--all-profiles", "--profile", "alpha", "--config", config],
@@ -155,7 +155,7 @@ describe("--all-profiles", () => {
   }, 30_000);
 
   test("refuses a command that does not touch a bucket/container pair", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-all-run-"));
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-all-run-"));
     const config = writeConfig(dir);
     const result = await spawnApp(["status", "--all-profiles", "--config", config], dir);
     expect(result.exitCode).toBe(2);
@@ -163,7 +163,7 @@ describe("--all-profiles", () => {
   }, 30_000);
 
   test("needs a config file", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-all-run-"));
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-all-run-"));
     const result = await spawnApp(["sync", "--all-profiles"], dir);
     expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain("--all-profiles needs a config file");

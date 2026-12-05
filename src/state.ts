@@ -1,5 +1,5 @@
 /**
- * A small record of the last run, so `s4sync status` can tell the user what
+ * A small record of the last run, so `s4-to-az status` can tell the user what
  * happened without keeping any sync state around.
  *
  * This is *not* the sync state - that lives in the blob metadata. It is only
@@ -41,7 +41,7 @@ export function stateFilePath(
   profile?: string,
 ): string {
   const stateHome = env.XDG_STATE_HOME ?? join(homedir(), ".local", "state");
-  const dir = join(stateHome, "s4sync");
+  const dir = join(stateHome, "s4-to-az");
   if (!profile) return join(dir, "last-run.json");
   return join(dir, "profiles", `${safeProfileName(profile)}.json`);
 }

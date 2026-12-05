@@ -60,7 +60,7 @@ afterAll(() => {
   azure.close();
 });
 
-describe("s4sync doctor", () => {
+describe("s4-to-az doctor", () => {
   test("reports the checks and succeeds", async () => {
     const { code, output } = await capture(() => runDoctor(makeConfig(), new Logger({})));
     expect(code).toBe(0);
@@ -79,16 +79,16 @@ describe("s4sync doctor", () => {
   });
 });
 
-describe("s4sync status", () => {
+describe("s4-to-az status", () => {
   test("says so when there is no previous run", async () => {
-    const env = { XDG_STATE_HOME: mkdtempSync(join(tmpdir(), "s4sync-state-")) };
+    const env = { XDG_STATE_HOME: mkdtempSync(join(tmpdir(), "s4-to-az-state-")) };
     const { code, output } = await capture(() => runStatus(makeConfig(), env));
     expect(code).toBe(0);
     expect(output).toContain("No previous run");
   });
 
   test("shows the last run", async () => {
-    const env = { XDG_STATE_HOME: mkdtempSync(join(tmpdir(), "s4sync-state-")) };
+    const env = { XDG_STATE_HOME: mkdtempSync(join(tmpdir(), "s4-to-az-state-")) };
     writeRunState(
       {
         ts: new Date().toISOString(),
@@ -113,7 +113,7 @@ describe("s4sync status", () => {
   });
 });
 
-describe("s4sync explain", () => {
+describe("s4-to-az explain", () => {
   test("explains a key that does not exist yet", async () => {
     const { code, output } = await capture(() => runExplain(makeConfig(), "a.txt"));
     expect(code).toBe(0);
@@ -127,13 +127,13 @@ describe("s4sync explain", () => {
   });
 });
 
-describe("s4sync completions", () => {
+describe("s4-to-az completions", () => {
   test("prints a script for every supported shell", async () => {
     for (const shell of ["bash", "zsh", "fish"]) {
       const { code, output } = await capture(() => runCompletions(shell));
       expect(code).toBe(0);
       expect(output.length).toBeGreaterThan(50);
-      expect(output).toContain("s4sync");
+      expect(output).toContain("s4-to-az");
     }
   });
 
@@ -150,7 +150,7 @@ describe("s4sync completions", () => {
   });
 });
 
-describe("s4sync init", () => {
+describe("s4-to-az init", () => {
   test("renders a config file", async () => {
     const { buildConfigToml } = await import("../src/init.ts");
     const toml = buildConfigToml({

@@ -2,13 +2,13 @@
  * Opt-in integration test against a real MEGA S4 bucket and a real Azure
  * container.
  *
- * It is skipped unless S4SYNC_INTEGRATION=1 is set. Required environment:
+ * It is skipped unless S4TOAZ_INTEGRATION=1 is set. Required environment:
  *
- *   S4SYNC_INTEGRATION=1
+ *   S4TOAZ_INTEGRATION=1
  *   S4_ACCESS_KEY_ID, S4_SECRET_ACCESS_KEY, S4_BUCKET
  *   S4_ENDPOINT (optional), S4_REGION (optional)
  *   AZURE_STORAGE_CONNECTION_STRING
- *   AZURE_CONTAINER (optional, defaults to "s4sync-integration")
+ *   AZURE_CONTAINER (optional, defaults to "s4-to-az-integration")
  *
  * The test creates a unique prefix in the bucket and a matching prefix in the
  * container, and cleans up after itself.
@@ -24,11 +24,11 @@ import { S4 } from "../src/s4.ts";
 import { blockIdForEtag, computeBlockSize, planBlocks } from "../src/blocks.ts";
 import { normalizeEtag } from "../src/blocks.ts";
 
-const enabled = process.env.S4SYNC_INTEGRATION === "1";
+const enabled = process.env.S4TOAZ_INTEGRATION === "1";
 const MiB = 1024 * 1024;
 
-const prefix = `s4sync-itest/${Date.now()}-${Math.random().toString(16).slice(2, 8)}/`;
-const container = process.env.AZURE_CONTAINER ?? "s4sync-integration";
+const prefix = `s4-to-az-itest/${Date.now()}-${Math.random().toString(16).slice(2, 8)}/`;
+const container = process.env.AZURE_CONTAINER ?? "s4-to-az-integration";
 
 let s3: S3Client;
 let azure: Azure;

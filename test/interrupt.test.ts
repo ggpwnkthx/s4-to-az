@@ -61,7 +61,7 @@ describe("interrupting a copy", () => {
     azure.setBlockDelay(400);
 
     // Run in an empty directory so that no config file is picked up.
-    const cwd = mkdtempSync(join(tmpdir(), "s4sync-run-"));
+    const cwd = mkdtempSync(join(tmpdir(), "s4-to-az-run-"));
     const script = join(process.cwd(), "src", "index.ts");
     const child = Bun.spawn(["bun", "run", script, ...args()], {
       cwd,

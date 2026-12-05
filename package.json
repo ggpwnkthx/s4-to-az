@@ -1,19 +1,19 @@
 {
-  "name": "s4sync",
+  "name": "s4-to-az",
   "version": "0.1.0",
   "description": "Server-side incremental copy from MEGA S4 to Azure Blob Storage",
   "type": "module",
   "module": "src/index.ts",
   "bin": {
-    "s4sync": "src/index.ts"
+    "s4-to-az": "src/index.ts"
   },
   "scripts": {
     "start": "bun run src/index.ts",
     "test": "bun test",
     "test:unit": "bun test test/plan.test.ts test/blocks.test.ts test/encoding.test.ts test/retry.test.ts test/cli.test.ts test/allprofiles.test.ts",
     "typecheck": "tsc --noEmit",
-    "build": "bun build --compile --outfile dist/s4sync src/index.ts",
-    "build:min": "bun build --compile --minify --outfile dist/s4sync src/index.ts"
+    "build": "bun build --compile --outfile dist/s4-to-az src/index.ts",
+    "build:min": "bun build --compile --minify --outfile dist/s4-to-az src/index.ts"
   },
   "dependencies": {
     "@azure/storage-blob": "^12.34.0",

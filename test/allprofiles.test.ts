@@ -20,13 +20,13 @@ import {
 
 /** An empty directory that no config file lookup can escape from. */
 function emptyDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "s4sync-allprofiles-"));
+  const dir = mkdtempSync(join(tmpdir(), "s4-to-az-allprofiles-"));
   return dir;
 }
 
 function configFile(text: string): string {
   const dir = emptyDir();
-  const path = join(dir, "s4sync.toml");
+  const path = join(dir, "s4-to-az.toml");
   writeFileSync(path, text);
   return path;
 }
@@ -151,21 +151,21 @@ describe("argvForProfile", () => {
 
 describe("perProfileLogFile", () => {
   test("inserts the profile before the extension", () => {
-    expect(perProfileLogFile("/var/log/s4sync.ndjson", "vra")).toBe("/var/log/s4sync.vra.ndjson");
-    expect(perProfileLogFile("s4sync.log", "vrh")).toBe("s4sync.vrh.log");
+    expect(perProfileLogFile("/var/log/s4-to-az.ndjson", "vra")).toBe("/var/log/s4-to-az.vra.ndjson");
+    expect(perProfileLogFile("s4-to-az.log", "vrh")).toBe("s4-to-az.vrh.log");
   });
 
   test("appends the profile when there is no extension", () => {
-    expect(perProfileLogFile("/var/log/s4sync", "vra")).toBe("/var/log/s4sync.vra");
+    expect(perProfileLogFile("/var/log/s4-to-az", "vra")).toBe("/var/log/s4-to-az.vra");
   });
 
   test("keeps a leading dot file usable", () => {
-    expect(perProfileLogFile("/var/log/.s4sync", "vra")).toBe("/var/log/.s4sync.vra");
+    expect(perProfileLogFile("/var/log/.s4-to-az", "vra")).toBe("/var/log/.s4-to-az.vra");
   });
 
   test("makes an unsafe profile name safe", () => {
-    const derived = perProfileLogFile("s4sync.ndjson", "../../etc/passwd");
-    expect(derived).toBe("s4sync.__.._etc_passwd.ndjson");
+    const derived = perProfileLogFile("s4-to-az.ndjson", "../../etc/passwd");
+    expect(derived).toBe("s4-to-az.__.._etc_passwd.ndjson");
     // A profile name must never escape the directory of the log file.
     expect(derived).not.toContain("/");
   });

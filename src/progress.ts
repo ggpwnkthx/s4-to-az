@@ -181,7 +181,7 @@ export class Progress {
     const rate = this.currentRate();
     const eta = this.eta();
     return (
-      `[s4sync] ${this.objectsDone}/${total} objects (${pct.toFixed(1)}%) ` +
+      `[s4-to-az] ${this.objectsDone}/${total} objects (${pct.toFixed(1)}%) ` +
       `${formatBytes(this.bytesDone)}/${formatBytes(this.options.totalBytes)} ` +
       `at ${formatBytes(rate)}/s` +
       (eta !== undefined ? ` eta ${formatDuration(eta)}` : "") +

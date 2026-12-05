@@ -104,7 +104,7 @@ describe("end to end sync", () => {
     const code = await runSync();
     expect(code).toBe(0);
     // Only the preflight self-test touched the source; no object was copied.
-    const copied = azure.fetchedSources().filter((entry) => !entry.dest.startsWith("s4sync-selftest"));
+    const copied = azure.fetchedSources().filter((entry) => !entry.dest.startsWith("s4-to-az-selftest"));
     expect(copied).toEqual([]);
   });
 
@@ -116,7 +116,7 @@ describe("end to end sync", () => {
     expect(code).toBe(0);
     expect(azure.blob("small.txt")?.content.length).toBe(14);
     // Only the changed object was fetched from the source.
-    const copied = azure.fetchedSources().filter((entry) => !entry.dest.startsWith("s4sync-selftest"));
+    const copied = azure.fetchedSources().filter((entry) => !entry.dest.startsWith("s4-to-az-selftest"));
     expect(copied.map((entry) => entry.source)).toEqual(["/test-bucket/small.txt"]);
   });
 

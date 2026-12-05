@@ -1,4 +1,4 @@
-# Builds s4sync for every supported platform and publishes a release on a tag.
+# Builds s4-to-az for every supported platform and publishes a release on a tag.
 #
 # The tests gate the build: no binary is compiled unless "typecheck" and "test"
 # are green.
@@ -60,7 +60,7 @@ jobs:
 
       # Unit tests, the offline end-to-end tests against the mock servers and
       # the process level tests (--all-profiles, SIGINT). The integration test
-      # against real S4 and Azure is skipped without S4SYNC_INTEGRATION=1.
+      # against real S4 and Azure is skipped without S4TOAZ_INTEGRATION=1.
       - name: Test
         run: bun test
 
@@ -74,17 +74,17 @@ jobs:
       matrix:
         include:
           - target: bun-linux-x64
-            asset: s4sync-linux-x64
+            asset: s4-to-az-linux-x64
           - target: bun-linux-arm64
-            asset: s4sync-linux-arm64
+            asset: s4-to-az-linux-arm64
           - target: bun-darwin-arm64
-            asset: s4sync-macos-arm64
+            asset: s4-to-az-macos-arm64
           - target: bun-darwin-x64
-            asset: s4sync-macos-x64
+            asset: s4-to-az-macos-x64
           - target: bun-windows-x64
-            asset: s4sync-windows-x64.exe
+            asset: s4-to-az-windows-x64.exe
           - target: bun-windows-arm64
-            asset: s4sync-windows-arm64.exe
+            asset: s4-to-az-windows-arm64.exe
     steps:
       - uses: actions/checkout@v4
 
@@ -133,7 +133,7 @@ jobs:
       - name: Checksums
         run: |
           cd artifacts
-          sha256sum s4sync-* > SHA256SUMS
+          sha256sum s4-to-az-* > SHA256SUMS
           cat SHA256SUMS
 
       - name: Publish the release

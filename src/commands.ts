@@ -43,7 +43,7 @@ export function suggestedAzureRegion(s4Region: string): string | undefined {
 }
 
 /**
- * `s4sync doctor` - check the setup without changing anything.
+ * `s4-to-az doctor` - check the setup without changing anything.
  */
 export async function runDoctor(config: Config, logger: Logger): Promise<number> {
   const checks: Check[] = [];
@@ -184,7 +184,7 @@ export async function runDoctor(config: Config, logger: Logger): Promise<number>
         candidates.sort((a, b) => a.size - b.size);
         const probe = candidates[0]!;
         const presign = s4.presignGet(probe.key, 600, UNSIGNED_PAYLOAD);
-        const temp = `s4sync-doctor/${probe.key}`;
+        const temp = `s4-to-az-doctor/${probe.key}`;
         try {
           await azure.putBlobFromUrl(temp, presign.url, probe.size, {
             metadata: { s4etag: normalizeEtag(probe.etag) },
@@ -219,7 +219,7 @@ export async function runDoctor(config: Config, logger: Logger): Promise<number>
     checks.push({
       name: "Copy from URL",
       ok: true,
-      detail: "not tested (run 's4sync doctor --write' to test it)",
+      detail: "not tested (run 's4-to-az doctor --write' to test it)",
     });
   }
 
@@ -244,7 +244,7 @@ export async function runDoctor(config: Config, logger: Logger): Promise<number>
 }
 
 /**
- * `s4sync status` - what happened the last time.
+ * `s4-to-az status` - what happened the last time.
  */
 export async function runStatus(
   config: Config,
@@ -297,11 +297,11 @@ export async function runStatus(
 }
 
 /**
- * `s4sync explain <key>` - what would happen to one key.
+ * `s4-to-az explain <key>` - what would happen to one key.
  */
 export async function runExplain(config: Config, key: string | undefined): Promise<number> {
   if (!key) {
-    process.stderr.write("Error: explain needs a key: s4sync explain <key>\n");
+    process.stderr.write("Error: explain needs a key: s4-to-az explain <key>\n");
     return EXIT_CONFIG;
   }
 
@@ -394,15 +394,15 @@ export async function runExplain(config: Config, key: string | undefined): Promi
 }
 
 /**
- * `s4sync completions <shell>` - a completion script for the shell.
+ * `s4-to-az completions <shell>` - a completion script for the shell.
  */
 export function runCompletions(shell: string | undefined): number {
   const commands = COMMANDS.map((command) => command.name);
   const flags = FLAGS.map((flag) => `--${flag.name}`);
 
   if (shell === "bash") {
-    const script = `# s4sync bash completion
-_s4sync_completions() {
+    const script = `# s4-to-az bash completion
+_s4_to_az_completions() {
   local cur prev
   cur="\${COMP_WORDS[COMP_CWORD]}"
   prev="\${COMP_WORDS[COMP_CWORD-1]}"
@@ -419,15 +419,15 @@ _s4sync_completions() {
   fi
   return 0
 }
-complete -F _s4sync_completions s4sync
+complete -F _s4_to_az_completions s4-to-az
 `;
     process.stdout.write(script);
     return EXIT_SUCCESS;
   }
 
   if (shell === "zsh") {
-    const script = `#compdef s4sync
-_s4sync() {
+    const script = `#compdef s4-to-az
+_s4_to_az() {
   local -a commands flags
   commands=(${commands.join(" ")})
   flags=(${flags.join(" ")})
@@ -440,7 +440,7 @@ _s4sync() {
     *) _describe 'option' flags ;;
   esac
 }
-compdef _s4sync s4sync
+compdef _s4_to_az s4-to-az
 `;
     process.stdout.write(script);
     return EXIT_SUCCESS;
@@ -448,10 +448,10 @@ compdef _s4sync s4sync
 
   if (shell === "fish") {
     const lines = [
-      "complete -c s4sync -f",
-      ...commands.map((command) => `complete -c s4sync -n "__fish_use_subcommand" -a ${command}`),
-      ...flags.map((flag) => `complete -c s4sync -l ${flag.replace(/^--/, "")}`),
-      'complete -c s4sync -n "__fish_seen_subcommand_from completions" -a "bash zsh fish"',
+      "complete -c s4-to-az -f",
+      ...commands.map((command) => `complete -c s4-to-az -n "__fish_use_subcommand" -a ${command}`),
+      ...flags.map((flag) => `complete -c s4-to-az -l ${flag.replace(/^--/, "")}`),
+      'complete -c s4-to-az -n "__fish_seen_subcommand_from completions" -a "bash zsh fish"',
     ];
     process.stdout.write(`${lines.join("\n")}\n`);
     return EXIT_SUCCESS;

@@ -234,7 +234,7 @@ export const FLAGS: FlagSpec[] = [
     help: "Presigned URL lifetime in seconds",
   },
   { name: "config", type: "string", help: "Path to a config file" },
-  { name: "profile", env: "S4SYNC_PROFILE", type: "string", help: "Config file profile to use" },
+  { name: "profile", env: "S4TOAZ_PROFILE", type: "string", help: "Config file profile to use" },
   {
     name: "all-profiles",
     type: "boolean",
@@ -773,10 +773,10 @@ export function helpText(): string {
   ).join("\n");
 
   return `
-s4sync - server-side incremental copy from MEGA S4 to Azure Blob Storage
+s4-to-az - server-side incremental copy from MEGA S4 to Azure Blob Storage
 
 Usage:
-  s4sync <command> [options]
+  s4-to-az <command> [options]
 
 Commands:
 ${commands}
@@ -788,22 +788,23 @@ ${renderFlagTable(FLAGS.filter((f) => f.name !== "help" && f.name !== "version")
   --version              Show the version
 
 Examples:
-  s4sync init                        Create a config file interactively
-  s4sync plan --profile prod         Show what would change
-  s4sync sync --profile prod         Copy the changed objects
-  s4sync sync --all-profiles         Copy the changed objects of every profile
-  s4sync doctor                      Check the setup
-  s4sync explain videos/clip.mp4     Why would this key be copied?
+  s4-to-az init                      Create a config file interactively
+  s4-to-az plan --profile prod       Show what would change
+  s4-to-az sync --profile prod       Copy the changed objects
+  s4-to-az sync --all-profiles       Copy the changed objects of every profile
+  s4-to-az doctor                    Check the setup
+  s4-to-az explain videos/clip.mp4   Why would this key be copied?
+
 
 Configuration:
   Flags beat environment variables, which beat the config file, which beats
   the built-in defaults. The config file is looked up in this order:
 
     1. --config <path>
-    2. $S4SYNC_CONFIG
-    3. ./s4sync.toml
-    4. $XDG_CONFIG_HOME/s4sync/config.toml
-    5. ~/.config/s4sync/config.toml
+    2. $S4TOAZ_CONFIG
+    3. ./s4-to-az.toml
+    4. $XDG_CONFIG_HOME/s4-to-az/config.toml
+    5. ~/.config/s4-to-az/config.toml
 
   A config file can hold several profiles:
 
@@ -823,7 +824,7 @@ Configuration:
   and explain, cannot be combined with --profile, and needs a config file.
   A profile that fails does not stop the others; the exit code is the most
   severe one (2 over 3 over 1). With --log-file every profile gets its own
-  file ("s4sync.ndjson" -> "s4sync.<profile>.ndjson").
+  file ("s4-to-az.ndjson" -> "s4-to-az.<profile>.ndjson").
 
 Exit codes:
   0 success, 1 some objects failed, 2 configuration or preflight error,
@@ -839,16 +840,16 @@ export function commandHelpText(command: CommandName): string {
   if (!spec) return helpText();
   const lines = [
     "",
-    `s4sync ${spec.name} - ${spec.description}`,
+    `s4-to-az ${spec.name} - ${spec.description}`,
     "",
   ];
   if (spec.details) {
     lines.push(spec.details, "");
   }
   if (spec.argument) {
-    lines.push("Usage:", `  s4sync ${spec.name} ${spec.argument} [options]`, "");
+    lines.push("Usage:", `  s4-to-az ${spec.name} ${spec.argument} [options]`, "");
   }
   lines.push("Options:", renderFlagTable(FLAGS.filter((f) => f.name !== "help" && f.name !== "version")), "");
-  lines.push("Run 's4sync --help' for the full command list.");
+  lines.push("Run 's4-to-az --help' for the full command list.");
   return lines.join("\n");
 }

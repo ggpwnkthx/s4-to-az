@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * s4sync - server-side incremental copy from MEGA S4 to Azure Blob Storage.
+ * s4-to-az - server-side incremental copy from MEGA S4 to Azure Blob Storage.
  *
  * The bytes never travel through this machine: Azure pulls every object
  * straight from S4 using presigned URLs.
@@ -1276,7 +1276,7 @@ async function selfTest(
     return;
   }
 
-  const tempName = `s4sync-selftest/${randomBytes(8).toString("hex")}`;
+  const tempName = `s4-to-az-selftest/${randomBytes(8).toString("hex")}`;
   const presign = s4.presignGet(probe.key, 600, working);
   try {
     await azure.putBlobFromUrl(tempName, presign.url, probe.size, {
@@ -1444,7 +1444,7 @@ async function runSingle(argv: string[], options: SingleRunOptions = {}): Promis
   const { config, command, positionals, explicit } = loaded;
 
   if (config.version) {
-    process.stdout.write(`s4sync ${VERSION}\n`);
+    process.stdout.write(`s4-to-az ${VERSION}\n`);
     return EXIT_SUCCESS;
   }
   if (command === "help") {
@@ -1455,7 +1455,7 @@ async function runSingle(argv: string[], options: SingleRunOptions = {}): Promis
     return EXIT_SUCCESS;
   }
   if (config.help) {
-    // "s4sync --help" shows the overview, "s4sync sync --help" the command.
+    // "s4-to-az --help" shows the overview, "s4-to-az sync --help" the command.
     process.stdout.write(explicit ? commandHelpText(command) : helpText());
     return EXIT_SUCCESS;
   }
@@ -1496,7 +1496,7 @@ async function runSingle(argv: string[], options: SingleRunOptions = {}): Promis
         code = await runInit(config, { current: config }).then((result) => {
           if (result.written) {
             process.stdout.write(
-              `\nNext: run "s4sync plan" to see what would change, then "s4sync sync".\n`,
+              `\nNext: run "s4-to-az plan" to see what would change, then "s4-to-az sync".\n`,
             );
           }
           return EXIT_SUCCESS;
@@ -1624,7 +1624,7 @@ async function main(): Promise<void> {
     code = wantsAll && !trivial ? await runAllProfiles(argv, parsed) : await runSingle(argv);
   } catch (error) {
     if (error instanceof ConfigError) {
-      process.stderr.write(`${error.message}\n\nRun s4sync --help for usage.\n`);
+      process.stderr.write(`${error.message}\n\nRun s4-to-az --help for usage.\n`);
       process.exit(EXIT_CONFIG);
     }
     process.stderr.write(`Error: ${describe(error)}\n`);

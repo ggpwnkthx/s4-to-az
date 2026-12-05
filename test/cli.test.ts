@@ -148,8 +148,8 @@ describe("loadConfig", () => {
 
 describe("config files", () => {
   function withConfigFile(contents: string): string {
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-config-"));
-    const path = join(dir, "s4sync.toml");
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-config-"));
+    const path = join(dir, "s4-to-az.toml");
     writeFileSync(path, contents);
     return path;
   }
@@ -233,10 +233,10 @@ describe("config files", () => {
   });
 
   test("a credentials file holds the secrets", () => {
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-config-"));
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-config-"));
     const credentials = join(dir, "credentials");
     writeFileSync(credentials, "# a comment\ns4_access_key = file-key\ns4_secret_key = file-secret\n");
-    const path = join(dir, "s4sync.toml");
+    const path = join(dir, "s4-to-az.toml");
     writeFileSync(
       path,
       'bucket = "b"\ncontainer = "dest"\ncredentials_file = "' + credentials + '"\n',
@@ -259,15 +259,15 @@ describe("config files", () => {
   });
 
   test("the config file is found in the working directory", () => {
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-config-"));
-    writeFileSync(join(dir, "s4sync.toml"), 'bucket = "cwd-bucket"');
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-config-"));
+    writeFileSync(join(dir, "s4-to-az.toml"), 'bucket = "cwd-bucket"');
     const config = loadConfig([], { env: ENV_WITHOUT_BUCKET, cwd: dir });
     expect(config.bucket).toBe("cwd-bucket");
   });
 
   test("no config file is read when it is switched off", () => {
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-config-"));
-    writeFileSync(join(dir, "s4sync.toml"), 'bucket = "cwd-bucket"');
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-config-"));
+    writeFileSync(join(dir, "s4-to-az.toml"), 'bucket = "cwd-bucket"');
     const config = loadConfig([], { env: ENV, cwd: dir, noConfigFile: true });
     expect(config.bucket).toBe("bucket");
   });
@@ -280,12 +280,12 @@ describe("help", () => {
       expect(text).toContain(command.name);
     }
     expect(text).toContain("--profile");
-    expect(text).toContain("s4sync.toml");
+    expect(text).toContain("s4-to-az.toml");
   });
 
   test("a command has its own help", () => {
     const text = commandHelpText("explain");
-    expect(text).toContain("s4sync explain");
+    expect(text).toContain("s4-to-az explain");
     expect(text).toContain("<key>");
   });
 });

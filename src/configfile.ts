@@ -7,11 +7,11 @@
  *
  * Two shapes are supported:
  *
- *   # s4sync.toml - the flat form
+ *   # s4-to-az.toml - the flat form
  *   bucket = "production-media"
  *   container = "media-backup"
  *
- *   # s4sync.toml - the profile form
+ *   # s4-to-az.toml - the profile form
  *   default_profile = "prod"
  *
  *   [defaults]
@@ -31,7 +31,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-export const CONFIG_FILE_NAME = "s4sync.toml";
+export const CONFIG_FILE_NAME = "s4-to-az.toml";
 
 /** Keys that may hold a secret and therefore support the "_env" indirection. */
 const SECRET_KEYS = ["azure-connection-string", "s4-access-key", "s4-secret-key"];
@@ -64,11 +64,11 @@ export function configFileCandidates(
 ): string[] {
   const candidates: string[] = [];
   if (explicit) candidates.push(explicit);
-  if (env.S4SYNC_CONFIG) candidates.push(env.S4SYNC_CONFIG);
+  if (env.S4TOAZ_CONFIG) candidates.push(env.S4TOAZ_CONFIG);
   candidates.push(join(cwd, CONFIG_FILE_NAME));
   const xdgConfig = env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
-  candidates.push(join(xdgConfig, "s4sync", "config.toml"));
-  candidates.push(join(homedir(), ".config", "s4sync", "config.toml"));
+  candidates.push(join(xdgConfig, "s4-to-az", "config.toml"));
+  candidates.push(join(homedir(), ".config", "s4-to-az", "config.toml"));
   return candidates;
 }
 
@@ -271,12 +271,12 @@ export function plaintextSecrets(file: ParsedConfigFile | undefined): string[] {
 }
 
 /**
- * Where a config file would be written by `s4sync init`.
+ * Where a config file would be written by `s4-to-az init`.
  */
 export function defaultConfigPath(env: Record<string, string | undefined>): string {
-  if (env.S4SYNC_CONFIG) return env.S4SYNC_CONFIG;
+  if (env.S4TOAZ_CONFIG) return env.S4TOAZ_CONFIG;
   const xdgConfig = env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
-  return join(xdgConfig, "s4sync", "config.toml");
+  return join(xdgConfig, "s4-to-az", "config.toml");
 }
 
 /**

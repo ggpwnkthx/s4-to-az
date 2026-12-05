@@ -10,7 +10,7 @@ const PRESIGNED =
 
 describe("Logger", () => {
   test("never writes a presigned URL with its signature", () => {
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-log-"));
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-log-"));
     const file = join(dir, "run.ndjson");
     const logger = new Logger({ file, secrets: ["topsecret"] });
 
@@ -26,7 +26,7 @@ describe("Logger", () => {
   });
 
   test("masks secrets", () => {
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-log-"));
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-log-"));
     const file = join(dir, "run.ndjson");
     const logger = new Logger({ file, secrets: ["topsecret"] });
     logger.info("config", { note: "the key is topsecret" });
@@ -36,7 +36,7 @@ describe("Logger", () => {
   });
 
   test("writes one JSON object per line", () => {
-    const dir = mkdtempSync(join(tmpdir(), "s4sync-log-"));
+    const dir = mkdtempSync(join(tmpdir(), "s4-to-az-log-"));
     const file = join(dir, "run.ndjson");
     const logger = new Logger({ file });
     logger.info("one", { a: 1 });
