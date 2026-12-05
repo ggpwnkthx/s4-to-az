@@ -71,8 +71,12 @@ bun run build          # produces dist/s4-to-az (single binary)
 
 `.github/workflows/build.yml` cross-compiles a self-contained binary for every
 supported platform on each push (Bun compiles any target from any host, so one
-Linux runner is enough). Push a `v*` tag to publish them as a GitHub release
-with a `SHA256SUMS` file:
+Linux runner is enough). When `typecheck`, `test` and every `build` job are
+green on `main`, the `release` job tags the commit that was built with
+`v<version>` taken from `package.json` and publishes the binaries as a GitHub
+release with a `SHA256SUMS` file. Bump the version in `package.json` to cut the
+next release; if that tag already exists on another commit the run does
+nothing. Pushing a `v*` tag by hand still works and releases exactly that tag:
 
 | Asset | Platform |
 |---|---|

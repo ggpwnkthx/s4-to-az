@@ -1,7 +1,13 @@
-# Builds s4-to-az for every supported platform and publishes a release on a tag.
+# Builds s4-to-az for every supported platform and publishes a release.
 #
 # The tests gate the build: no binary is compiled unless "typecheck" and "test"
 # are green.
+#
+# A green run on "main" releases itself: once every binary is built, the
+# "release" job tags the commit that was built with "v<version>" from
+# package.json and publishes the GitHub release. Pushing a "v*" tag by hand
+# still works and releases exactly that tag. Tags created by this workflow use
+# GITHUB_TOKEN, which does not start another workflow run, so there is no loop.
 #
 # Bun compiles a self-contained binary for any target from any host, so a
 # single Linux runner cross-compiles all of them; no macOS or Windows runner
@@ -118,31 +124,78 @@ jobs:
 
   release:
     name: release
-    # Only on a version tag, e.g. "v0.1.0".
-    if: startsWith(github.ref, 'refs/tags/v')
+    # "main" releases the version in package.json, a pushed "v*" tag releases
+    # that tag. Pull requests and manual runs never release.
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          # The full history, so an existing tag can be compared with the
+          # commit that was built.
+          fetch-depth: 0
+
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
+      - name: Resolve the tag
+        id: tag
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # The tag was pushed by hand: it exists and points at the commit
+            # that was just built.
+            tag="$GITHUB_REF_NAME"
+            publish=true
+          else
+            tag="v$(jq -r .version package.json)"
+
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null 2>&1; then
+              tagged="$(git rev-parse "refs/tags/$tag^{commit}")"
+              if [[ "$tagged" != "$GITHUB_SHA" ]]; then
+                # Never put the binaries of one commit on the release of
+                # another one: the version has to be bumped first.
+                echo "::notice::$tag already exists at $tagged; bump the version in package.json to release $GITHUB_SHA."
+                publish=false
+              else
+                publish=true
+              fi
+            else
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag -a "$tag" -m "Release $tag" "$GITHUB_SHA"
+              git push origin "refs/tags/$tag"
+              publish=true
+            fi
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
       - name: Checksums
+        if: steps.tag.outputs.publish == 'true'
         run: |
           cd artifacts
           sha256sum s4-to-az-* > SHA256SUMS
           cat SHA256SUMS
 
       - name: Publish the release
+        if: steps.tag.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" artifacts/* --clobber
+          tag="${{ steps.tag.outputs.tag }}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" artifacts/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" artifacts/* \
-              --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+            gh release create "$tag" artifacts/* \
+              --verify-tag --generate-notes --title "$tag"
           fi
