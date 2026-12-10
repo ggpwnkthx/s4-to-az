@@ -11,7 +11,7 @@ import { COMMANDS, FLAGS } from "./cli.ts";
 import { blobNameForKey, guessContentType } from "./encoding.ts";
 import { computeBlockSize, normalizeEtag, planBlocks } from "./blocks.ts";
 import { EMPTY_PAYLOAD_SHA256, UNSIGNED_PAYLOAD } from "./sigv4.ts";
-import { classify, type AzureBlobInfo, type S4Object } from "./plan.ts";
+import { classify, isArchivedBlob, type AzureBlobInfo, type S4Object } from "./plan.ts";
 import { readRunState } from "./state.ts";
 import { formatBytes, formatDuration } from "./progress.ts";
 import type { Logger } from "./log.ts";
@@ -281,6 +281,9 @@ export async function runStatus(
     `  unchanged:     ${state.skipped}`,
     `  deleted:       ${state.deleted}`,
     `  failed:        ${state.failed}`,
+    ...(state.pendingRehydration
+      ? [`  awaiting rehydration: ${state.pendingRehydration}`]
+      : []),
     `  bytes:         ${formatBytes(state.bytes)}`,
     `  elapsed:       ${formatDuration(state.elapsedMs)}`,
     `  exit code:     ${state.exitCode}`,
@@ -380,6 +383,7 @@ export async function runExplain(config: Config, key: string | undefined): Promi
   lines.push(`  destination blob: ${blobName}`);
   if (blob) {
     lines.push(`  blob size:        ${formatBytes(blob.size)} (${blob.size} bytes)`);
+    lines.push(`  blob tier:        ${blob.accessTier ?? "(unknown)"}`);
     lines.push(`  blob etag meta:   ${blob.metadata?.s4etag ?? "(none)"}`);
     lines.push(`  blob size meta:   ${blob.metadata?.s4size ?? "(none)"}`);
     lines.push(`  blob modified:    ${blob.metadata?.s4lastmodified ?? "(none)"}`);
@@ -387,6 +391,12 @@ export async function runExplain(config: Config, key: string | undefined): Promi
     lines.push("  blob size:        (the blob does not exist)");
   }
   lines.push(`  decision:         ${action}`);
+  if (blob && isArchivedBlob(blob) && (decision === "changed" || decision === "adopt")) {
+    lines.push(
+      "  note:             Azure cannot write to an archived blob. It is handled by" +
+        ` --archived-blobs=${config.archivedBlobs} (delete | rehydrate | skip).`,
+    );
+  }
   lines.push(`  copy method:      ${copyMethod}`);
   lines.push("");
   process.stdout.write(`${lines.join("\n")}\n`);

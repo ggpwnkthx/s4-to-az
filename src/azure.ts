@@ -15,6 +15,9 @@ import type { AzureBlobInfo } from "./plan.ts";
 
 export type AccessTier = "Hot" | "Cool" | "Cold" | "Archive";
 
+/** How urgently Azure should rehydrate an archived blob. */
+export type RehydratePriority = "Standard" | "High";
+
 export interface AzureOptions {
   connectionString: string;
   container: string;
@@ -137,6 +140,7 @@ export class Azure {
         name: blob.name,
         size: blob.properties?.contentLength ?? 0,
         metadata: blob.metadata as Record<string, string> | undefined,
+        accessTier: blob.properties?.accessTier,
       };
     }
   }
@@ -283,9 +287,36 @@ export class Azure {
         name,
         size: properties.contentLength ?? 0,
         metadata: properties.metadata as Record<string, string> | undefined,
+        accessTier: properties.accessTier,
       };
     } catch (error) {
       throw new AzureError(`cannot read properties of "${name}": ${describe(error)}`, error);
+    }
+  }
+
+  /**
+   * Change the access tier of a blob.
+   *
+   * Moving an archived blob to an online tier starts a rehydration, which
+   * takes hours; Azure keeps answering "archived" until it has finished.
+   */
+  async setAccessTier(
+    name: string,
+    tier: AccessTier,
+    rehydratePriority?: RehydratePriority,
+  ): Promise<void> {
+    try {
+      await this.withTimeout((signal) =>
+        this.blobClient(name).setAccessTier(tier, {
+          ...(rehydratePriority ? { rehydratePriority } : {}),
+          abortSignal: signal,
+        }),
+      );
+    } catch (error) {
+      throw new AzureError(
+        `cannot set the access tier of "${name}" to ${tier}: ${describe(error)}`,
+        error,
+      );
     }
   }
 
@@ -315,6 +346,31 @@ export class Azure {
       throw new AzureError(`cannot delete "${name}": ${describe(error)}`, error);
     }
   }
+}
+
+/**
+ * True when Azure refused a request because the destination blob is in the
+ * Archive tier (HTTP 409, "This operation is not permitted on an archived
+ * blob."). Retrying never helps: the blob has to be rehydrated or deleted.
+ */
+export function isArchivedBlobError(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current; depth++) {
+    const candidate = current as {
+      message?: unknown;
+      code?: unknown;
+      errorCode?: unknown;
+      cause?: unknown;
+    };
+    if (typeof candidate.message === "string" && candidate.message.toLowerCase().includes("archived blob")) {
+      return true;
+    }
+    if (candidate.code === "InvalidBlobTier" || candidate.errorCode === "InvalidBlobTier") {
+      return true;
+    }
+    current = candidate.cause;
+  }
+  return false;
 }
 
 export function isStatus(error: unknown, status: number): boolean {

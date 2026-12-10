@@ -26,6 +26,13 @@ import {
 export const TIERS = ["Hot", "Cool", "Cold", "Archive"] as const;
 export type Tier = (typeof TIERS)[number];
 
+/** What to do with a destination blob that is in the Archive tier. */
+export const ARCHIVED_POLICIES = ["rehydrate", "delete", "skip"] as const;
+export type ArchivedPolicy = (typeof ARCHIVED_POLICIES)[number];
+
+export const REHYDRATE_PRIORITIES = ["Standard", "High"] as const;
+export type RehydratePriority = (typeof REHYDRATE_PRIORITIES)[number];
+
 export type CommandName =
   | "sync"
   | "plan"
@@ -116,6 +123,13 @@ export interface Config {
   singleShotMax: number;
   blockSize: number;
   tier: Tier;
+  /**
+   * What to do when a destination blob that has to be written is in the
+   * Archive tier (Azure refuses to overwrite an archived blob).
+   */
+  archivedBlobs: ArchivedPolicy;
+  /** How urgently an archived blob is rehydrated. */
+  rehydratePriority: RehydratePriority;
   delete: boolean;
   maxDeletePercent: number;
   dryRun: boolean;
@@ -204,6 +218,18 @@ export const FLAGS: FlagSpec[] = [
   },
   { name: "block-size", type: "size", default: 256 * MIB, help: "Block size for large objects" },
   { name: "tier", type: "string", default: "Cool", help: "Hot | Cool | Cold | Archive" },
+  {
+    name: "archived-blobs",
+    type: "string",
+    default: "delete",
+    help: "Destination blob in the Archive tier that must be written: delete | rehydrate | skip",
+  },
+  {
+    name: "rehydrate-priority",
+    type: "string",
+    default: "Standard",
+    help: "Rehydration priority for --archived-blobs=rehydrate: Standard | High",
+  },
   { name: "delete", type: "boolean", default: false, help: "Delete destination blobs without a source" },
   {
     name: "max-delete-percent",
@@ -543,6 +569,26 @@ export function loadConfigDetailed(
   const tier = TIERS.find((t) => t.toLowerCase() === tierRaw.toLowerCase());
   if (!tier) problems.push(`--tier must be one of ${TIERS.join(", ")}, got "${tierRaw}"`);
 
+  const archivedRaw = str("archived-blobs") ?? "delete";
+  const archivedBlobs = ARCHIVED_POLICIES.find(
+    (policy) => policy.toLowerCase() === archivedRaw.toLowerCase(),
+  );
+  if (!archivedBlobs) {
+    problems.push(
+      `--archived-blobs must be one of ${ARCHIVED_POLICIES.join(", ")}, got "${archivedRaw}"`,
+    );
+  }
+
+  const rehydrateRaw = str("rehydrate-priority") ?? "Standard";
+  const rehydratePriority = REHYDRATE_PRIORITIES.find(
+    (priority) => priority.toLowerCase() === rehydrateRaw.toLowerCase(),
+  );
+  if (!rehydratePriority) {
+    problems.push(
+      `--rehydrate-priority must be one of ${REHYDRATE_PRIORITIES.join(", ")}, got "${rehydrateRaw}"`,
+    );
+  }
+
   const maxDeletePercent = num("max-delete-percent") ?? 5;
   if (maxDeletePercent < 0 || maxDeletePercent > 100) {
     problems.push(`--max-delete-percent must be between 0 and 100, got ${maxDeletePercent}`);
@@ -598,6 +644,8 @@ export function loadConfigDetailed(
         singleShotMax,
         blockSize,
         tier: tier ?? "Cool",
+        archivedBlobs: archivedBlobs ?? "delete",
+        rehydratePriority: rehydratePriority ?? "Standard",
         maxDeletePercent,
         maxAttempts,
         maxObjectRetries,
@@ -638,6 +686,8 @@ export function loadConfigDetailed(
     singleShotMax,
     blockSize,
     tier: tier!,
+    archivedBlobs: archivedBlobs!,
+    rehydratePriority: rehydratePriority!,
     maxDeletePercent,
     maxAttempts,
     maxObjectRetries,
@@ -685,6 +735,8 @@ function buildConfig(input: {
   singleShotMax: number;
   blockSize: number;
   tier: Tier;
+  archivedBlobs: ArchivedPolicy;
+  rehydratePriority: RehydratePriority;
   maxDeletePercent: number;
   maxAttempts: number;
   maxObjectRetries: number;
@@ -716,6 +768,8 @@ function buildConfig(input: {
     singleShotMax: input.singleShotMax,
     blockSize: input.blockSize,
     tier: input.tier,
+    archivedBlobs: input.archivedBlobs,
+    rehydratePriority: input.rehydratePriority,
     delete: input.bools.delete,
     maxDeletePercent: input.maxDeletePercent,
     dryRun: input.bools.dryRun,
@@ -829,6 +883,23 @@ Configuration:
 Exit codes:
   0 success, 1 some objects failed, 2 configuration or preflight error,
   3 verify mismatch.
+
+Archived destination blobs:
+  Azure refuses to overwrite (or to re-tag) a blob in the Archive tier, so a
+  changed object whose destination blob is archived needs a decision:
+
+    --archived-blobs=delete     (default) delete the archived blob and copy the
+                                source over it right away. Fast, but the old
+                                blob is gone unless the container has blob
+                                versioning or soft delete, and Azure may charge
+                                an early deletion fee.
+    --archived-blobs=rehydrate  ask Azure to rehydrate the blob to Hot and
+                                re-copy it on a later run. Nothing is lost, but
+                                rehydration can take hours.
+    --archived-blobs=skip       leave the blob alone and report the object as
+                                failed.
+
+  --rehydrate-priority=High asks for a faster (more expensive) rehydration.
 `;
 }
 

@@ -63,6 +63,7 @@ export class Progress {
   private objectsDone = 0;
   private bytesDone = 0;
   private failures = 0;
+  private deferred = 0;
   private retries = 0;
   private inFlight = 0;
   private readonly samples: Sample[] = [];
@@ -107,6 +108,11 @@ export class Progress {
 
   objectFailed(): void {
     this.failures++;
+  }
+
+  /** An object that was not copied because it has to wait for something. */
+  objectDeferred(): void {
+    this.deferred++;
   }
 
   retry(): void {
@@ -185,7 +191,8 @@ export class Progress {
       `${formatBytes(this.bytesDone)}/${formatBytes(this.options.totalBytes)} ` +
       `at ${formatBytes(rate)}/s` +
       (eta !== undefined ? ` eta ${formatDuration(eta)}` : "") +
-      ` inflight=${this.inFlight} retries=${this.retries} failed=${this.failures}`
+      ` inflight=${this.inFlight} retries=${this.retries} failed=${this.failures}` +
+      (this.deferred > 0 ? ` pending=${this.deferred}` : "")
     );
   }
 
@@ -199,6 +206,8 @@ export class Progress {
     bytes: number;
     elapsedMs: number;
     failed: number;
+    /** Objects that wait for an archived destination blob to be rehydrated. */
+    pending?: number;
   }): string {
     const lines = [
       "",
@@ -216,6 +225,9 @@ export class Progress {
         input.elapsedMs > 0 ? (input.bytes / input.elapsedMs) * 1000 : 0,
       )}/s`,
     ];
+    if (input.pending && input.pending > 0) {
+      lines.splice(7, 0, `  awaiting rehydration: ${input.pending}`);
+    }
     return lines.join("\n");
   }
 }

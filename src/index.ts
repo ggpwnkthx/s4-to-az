@@ -33,7 +33,7 @@ import {
 } from "./commands.ts";
 import { runInit } from "./init.ts";
 import { writeRunState } from "./state.ts";
-import { Azure, AzureError } from "./azure.ts";
+import { Azure, AzureError, isArchivedBlobError } from "./azure.ts";
 import { S4, type PayloadHash } from "./s4.ts";
 import { EMPTY_PAYLOAD_SHA256, UNSIGNED_PAYLOAD } from "./sigv4.ts";
 import {
@@ -300,13 +300,17 @@ async function executeRun(
     destinationCount,
     heapUsedMb: heapUsedMb(),
   });
+  // Destination blobs that sit in the Archive tier: Azure refuses to write to
+  // them, so they need a rehydration (or a delete) before they can be synced.
+  const archivedNames = new Set(
+    plan.archived.map((source) => blobNameForKey(source.key, config.destPrefix)),
+  );
   say(
     `  source objects: ${sourceCount}, destination blobs: ${destinationCount}, ` +
       `heap ~${heapUsedMb().toFixed(0)} MB\n`,
   );
   const summary = summarizePlan(plan);
   if (output !== "json" && !verifyOnly) printPlanSummary(summary, plan, config);
-
   if (dryRun) {
     await writePlan(plan, config, logger, output);
     if (output !== "json") say("\nDry run: nothing was changed.\n");
@@ -372,6 +376,8 @@ async function executeRun(
   let copiedChanged = 0;
   let adopted = 0;
   let deleted = 0;
+  /** Objects that wait for an archived destination blob to be rehydrated. */
+  const awaitingRehydration: Array<{ key: string; reason: string }> = [];
   let bytesCompleted = 0;
   let aborted = false;
   const abortedRef = { aborted: false };
@@ -410,8 +416,21 @@ async function executeRun(
         bytes: bytesCompleted,
         elapsedMs: elapsed,
         failed: failures.length,
+        pending: awaitingRehydration.length,
       }),
     );
+
+    if (awaitingRehydration.length > 0) {
+      process.stdout.write(`\nPending rehydration (${awaitingRehydration.length}):\n`);
+      for (const item of awaitingRehydration.slice(0, 100)) {
+        process.stdout.write(`  ${item.key}: ${item.reason}\n`);
+      }
+      if (awaitingRehydration.length > 100) {
+        process.stdout.write(
+          `  ... and ${awaitingRehydration.length - 100} more (see the log file)\n`,
+        );
+      }
+    }
 
     if (failures.length > 0) {
       process.stdout.write(`\nFailed keys (${failures.length}):\n`);
@@ -458,6 +477,8 @@ async function executeRun(
     countedBytes: number;
     /** Copy without the x-ms-source-if-match condition (last resort). */
     skipSourceCondition?: boolean;
+    /** The destination blob is in the Archive tier and cannot be written. */
+    archived?: boolean;
   }
 
   const jobs: CopyJob[] = [
@@ -474,6 +495,7 @@ async function executeRun(
       requeues: 0,
       retries: 0,
       countedBytes: 0,
+      archived: archivedNames.has(blobNameForKey(source.key, config.destPrefix)),
     })),
   ];
   const ordered = buildJobOrder(jobs, { largeThreshold: config.singleShotMax }, (job) => job.source.size);
@@ -556,6 +578,80 @@ async function executeRun(
     }
   };
 
+  /**
+   * Deal with a destination blob that is in the Archive tier.
+   *
+   * Azure rejects every write to an archived blob (Put Blob From URL, Put
+   * Block From URL, Put Block List and Set Blob Metadata), so the blob has to
+   * be rehydrated to an online tier first - which takes hours - or deleted.
+   *
+   * Returns true when the write may go ahead.
+   */
+  const prepareArchivedDestination = async (
+    source: S4Object,
+    blobName: string,
+    intent: "copy" | "adopt",
+  ): Promise<boolean> => {
+    const policy = config.archivedBlobs;
+
+    // An adopted blob already matches the source, so deleting it would throw
+    // away good data: "delete" only applies to a blob that is replaced anyway.
+    if (policy === "delete" && intent === "copy") {
+      await semaphore.run(() =>
+        withRetry(() => azure.deleteBlob(blobName), retryOptions, {
+          onRetry: () => progress.retry(),
+        }),
+      );
+      logger.warn("archived.deleted", { key: source.key, blob: blobName });
+      return true;
+    }
+
+    if (policy === "skip") {
+      const reason = "the destination blob is in the Archive tier (--archived-blobs=skip)";
+      failures.push({ key: source.key, reason });
+      progress.objectFailed();
+      logger.error("archived.skipped", { key: source.key, blob: blobName, intent });
+      return false;
+    }
+
+    const reason =
+      `the destination blob is in the Archive tier; rehydration to Hot was requested ` +
+      `(${config.rehydratePriority} priority, it can take hours) - re-run sync once it has finished`;
+    try {
+      await semaphore.run(() =>
+        withRetry(
+          () => azure.setAccessTier(blobName, "Hot", config.rehydratePriority),
+          retryOptions,
+          { onRetry: () => progress.retry() },
+        ),
+      );
+      logger.info("archived.rehydrate_requested", {
+        key: source.key,
+        blob: blobName,
+        priority: config.rehydratePriority,
+        intent,
+      });
+    } catch (error) {
+      // A rehydration that is already running answers with 409: that is not a
+      // failure, the blob simply is not writable yet.
+      if (statusCodeOf(error) !== 409) {
+        const failure = `cannot start the rehydration of the archived blob: ${describe(error)}`;
+        failures.push({ key: source.key, reason: failure });
+        progress.objectFailed();
+        logger.error("archived.rehydrate_failed", {
+          key: source.key,
+          blob: blobName,
+          reason: describe(error),
+        });
+        return false;
+      }
+      logger.info("archived.rehydrate_in_progress", { key: source.key, blob: blobName });
+    }
+    awaitingRehydration.push({ key: source.key, reason });
+    progress.objectDeferred();
+    return false;
+  };
+
   const copyOne = async (job: CopyJob): Promise<void> => {
     const { source } = job;
     const blobName = blobNameForKey(source.key, config.destPrefix);
@@ -572,6 +668,10 @@ async function executeRun(
     };
 
     try {
+      if (job.archived) {
+        const proceed = await prepareArchivedDestination(source, blobName, "copy");
+        if (!proceed) return;
+      }
       if (source.size === 0) {
         await semaphore.run(() =>
           withRetry(
@@ -696,6 +796,19 @@ async function executeRun(
         return;
       }
 
+      // The blob was archived between the listing and the copy: deal with it
+      // the same way as a blob that was archived when we listed it.
+      if (!job.archived && isArchivedBlobError(error)) {
+        logger.warn("copy.requeue", {
+          key: source.key,
+          blob: blobName,
+          reason: "the destination blob is in the Archive tier",
+        });
+        queue.push({ ...job, archived: true });
+        notify();
+        return;
+      }
+
       // A transient failure (throttling, a busy server, a dropped
       // connection) may well succeed a moment later, so the whole object is
       // tried again after a backoff. A permanent failure (a bad name, a
@@ -751,6 +864,11 @@ async function executeRun(
     for (const source of plan.adopted) {
       const blobName = blobNameForKey(source.key, config.destPrefix);
       try {
+        if (archivedNames.has(blobName)) {
+          // Set Blob Metadata is not permitted on an archived blob either.
+          const proceed = await prepareArchivedDestination(source, blobName, "adopt");
+          if (!proceed) continue;
+        }
         await semaphore.run(() =>
           withRetry(
             () => azure.setMetadata(blobName, syncMetadata(source)),
@@ -855,6 +973,7 @@ async function executeRun(
     skipped: plan.unchanged.count,
     deleted,
     failed: failures.length,
+    pendingRehydration: awaitingRehydration.length,
     elapsedMs: elapsed,
     verifyMismatches,
     interrupted: aborted,
@@ -863,6 +982,8 @@ async function executeRun(
   const exitCode = ((): number => {
     if (verifyMismatches > 0) return EXIT_VERIFY;
     if (failures.length > 0) return EXIT_FAILURES;
+    // Objects that wait for a rehydration are not synced yet either.
+    if (awaitingRehydration.length > 0) return EXIT_FAILURES;
     // An interrupted run is not a successful run.
     if (aborted) return EXIT_FAILURES;
     return EXIT_SUCCESS;
@@ -881,6 +1002,7 @@ async function executeRun(
       skipped: plan.unchanged.count,
       deleted,
       failed: failures.length,
+      pendingRehydration: awaitingRehydration.length,
       bytes: bytesCompleted,
       elapsedMs: elapsed,
       exitCode,
@@ -1315,6 +1437,12 @@ function printPlanSummary(
   if (summary.invalid.count > 0) {
     lines.push(`  invalid:     ${summary.invalid.count} keys (Azure rejects these names)`);
   }
+  if (summary.archived.count > 0) {
+    lines.push(
+      `  archived:    ${summary.archived.count} objects, ${formatBytes(summary.archived.bytes)} ` +
+        "(the destination blob is in the Archive tier)",
+    );
+  }
   lines.push(`  to copy:     ${formatBytes(summary.totalToCopyBytes)}`);
   if (summary.largest.length > 0) {
     lines.push("  largest objects:");
@@ -1326,6 +1454,15 @@ function printPlanSummary(
     lines.push(
       `  note: ${plan.extras.length} destination blob(s) have no source key.` +
         (config.delete ? " They will be deleted (subject to --max-delete-percent)." : " Use --delete to remove them."),
+    );
+  }
+  if (summary.archived.count > 0) {
+    lines.push(
+      "  note: Azure cannot overwrite an archived blob. With --archived-blobs=delete" +
+        " (the default) the blob is deleted and the source is copied over it right away" +
+        " (the old blob is only kept if the container has versioning or soft delete;" +
+        " early deletion fees may apply); --archived-blobs=rehydrate rehydrates it to Hot" +
+        " and re-copies it on a later run; --archived-blobs=skip leaves it alone.",
     );
   }
   if (plan.invalid.length > 0) {
@@ -1360,6 +1497,9 @@ async function writePlan(
   }
   for (const source of plan.adopted) {
     entries.push({ action: "adopt", key: source.key, size: source.size });
+  }
+  for (const source of plan.archived) {
+    entries.push({ action: "archived", key: source.key, size: source.size });
   }
   for (const blob of plan.extras) {
     entries.push({ action: "extra", blob: blob.name, size: blob.size });

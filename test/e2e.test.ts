@@ -299,3 +299,79 @@ describe("transient failures", () => {
     expect(azure.blob("flaky-big.bin")?.content.length).toBe(3 * MiB);
   }, 15_000);
 });
+
+describe("archived destination blobs", () => {
+  beforeEach(() => {
+    azure.resetCounters();
+  });
+
+  afterEach(() => {
+    s4.delete("archived.txt");
+    s4.delete("archived-big.bin");
+  });
+
+  test("--archived-blobs=rehydrate rehydrates the blob first and a later run copies it", async () => {
+    s4.put("archived.txt", "old content");
+    await runSync();
+    s4.put("archived.txt", "new content");
+    await azure.archiveBlob("archived.txt");
+    azure.resetCounters();
+
+    // The policy asks Azure to rehydrate the blob; it cannot be written yet,
+    // so the run reports the object as pending.
+    const first = await runSync(["--archived-blobs", "rehydrate"]);
+    expect(first).toBe(1);
+    expect(azure.tierRequests()).toEqual([
+      { name: "archived.txt", tier: "Hot", priority: "Standard" },
+    ]);
+    expect(azure.blob("archived.txt")?.tier).toBe("Archive");
+    expect(azure.blob("archived.txt")?.content.length).toBe(11); // the old content
+
+    // Once the rehydration has finished the next run copies the object.
+    azure.completeRehydration("archived.txt");
+    const second = await runSync(["--archived-blobs", "rehydrate"]);
+    expect(second).toBe(0);
+    expect(azure.blob("archived.txt")?.content.length).toBe("new content".length);
+    expect(azure.blob("archived.txt")?.metadata.s4etag).toBe(s4.get("archived.txt")?.etag);
+  }, 20_000);
+
+  test("a large archived blob is rehydrated too", async () => {
+    s4.put("archived-big.bin", new Uint8Array(3 * MiB).fill(4));
+    await runSync();
+    s4.put("archived-big.bin", new Uint8Array(3 * MiB).fill(3));
+    await azure.archiveBlob("archived-big.bin");
+    azure.resetCounters();
+
+    const code = await runSync(["--archived-blobs", "rehydrate"]);
+    expect(code).toBe(1);
+    expect(azure.tierRequests().map((request) => request.name)).toEqual(["archived-big.bin"]);
+    // Nothing was staged: Put Block From URL is refused on an archived blob.
+    expect(azure.stagedBlockCount("archived-big.bin")).toBe(0);
+  }, 20_000);
+
+  test("the default policy deletes the archived blob and copies the source", async () => {
+    s4.put("archived.txt", "old content");
+    await runSync();
+    s4.put("archived.txt", "new content");
+    await azure.archiveBlob("archived.txt");
+    azure.resetCounters();
+
+    const code = await runSync();
+    expect(code).toBe(0);
+    expect(azure.tierRequests()).toEqual([]);
+    expect(azure.blob("archived.txt")?.content.length).toBe("new content".length);
+  }, 20_000);
+
+  test("--archived-blobs=skip leaves the blob alone", async () => {
+    s4.put("archived.txt", "old content");
+    await runSync();
+    s4.put("archived.txt", "new content");
+    await azure.archiveBlob("archived.txt");
+    azure.resetCounters();
+
+    const code = await runSync(["--archived-blobs", "skip"]);
+    expect(code).toBe(1);
+    expect(azure.tierRequests()).toEqual([]);
+    expect(azure.blob("archived.txt")?.content.length).toBe(11);
+  }, 20_000);
+});

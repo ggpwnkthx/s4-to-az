@@ -23,6 +23,8 @@ export interface RunState {
   skipped: number;
   deleted: number;
   failed: number;
+  /** Objects that wait for an archived destination blob to be rehydrated. */
+  pendingRehydration?: number;
   bytes: number;
   elapsedMs: number;
   exitCode: number;

@@ -153,6 +153,8 @@ key.
 | `--single-shot-max` | – | `256MiB` | Largest single Put Blob From URL (max 5000 MiB) |
 | `--block-size` | – | `256MiB` | Block size for large objects |
 | `--tier` | – | `Cool` | `Hot`, `Cool`, `Cold`, `Archive` |
+| `--archived-blobs` | – | `delete` | Destination blob in the Archive tier that must be written: `delete`, `rehydrate` or `skip` |
+| `--rehydrate-priority` | – | `Standard` | `Standard` or `High` (faster, more expensive) |
 | `--delete` | – | off | Delete destination blobs without a source |
 | `--max-delete-percent` | – | `5` | Abort deletions above this share |
 | `--dry-run` | – | off | Plan only, change nothing |
@@ -173,6 +175,28 @@ key.
 | `--help`, `--version` | – | – | |
 
 Sizes accept `256MiB`, `1GiB`, `500MB` or a plain byte count.
+
+## Archived destination blobs
+
+Azure refuses to overwrite a blob that is in the Archive tier (and refuses to
+change its metadata), so an object that changed in S4 while its destination
+blob is archived cannot simply be copied. `plan` reports those objects on an
+`archived:` line, and `--archived-blobs` decides what happens to them:
+
+| Value | What happens |
+|---|---|
+| `delete` (default) | The archived blob is deleted and the source is copied over it in the same run. Fast. The old blob is only kept when the account has blob versioning or soft delete, and Azure may charge an early deletion fee. |
+| `rehydrate` | Azure is asked to rehydrate the blob to `Hot`. The object is reported as *pending rehydration* and the run exits with 1; a later run copies it once the rehydration has finished (this can take hours). Nothing is lost. |
+| `skip` | The blob is left alone and the object is reported as failed. |
+
+With blob versioning enabled, `delete` is non-destructive: the archived content
+is kept as a previous version and can be restored (after rehydrating it) by
+promoting that version. `delete` never applies to a blob that would only be
+*adopted* (its content already matches the source); such a blob is rehydrated
+or skipped instead.
+
+`--rehydrate-priority=High` asks for a faster (more expensive) rehydration.
+A blob that is already being rehydrated is not an error: it stays pending.
 
 ## Recommended first run
 

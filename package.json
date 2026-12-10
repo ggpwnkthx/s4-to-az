@@ -1,6 +1,6 @@
 {
   "name": "s4-to-az",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Server-side incremental copy from MEGA S4 to Azure Blob Storage",
   "type": "module",
   "module": "src/index.ts",

@@ -28,6 +28,18 @@ export interface AzureBlobInfo {
   name: string;
   size: number;
   metadata?: Record<string, string>;
+  /** The access tier Azure reports for the blob ("Hot", "Cool", "Cold", "Archive"). */
+  accessTier?: string;
+}
+
+/**
+ * True when the destination blob sits in the Archive tier.
+ *
+ * Azure refuses to read, overwrite or re-tag an archived blob: it has to be
+ * rehydrated to an online tier first (or deleted).
+ */
+export function isArchivedBlob(blob: AzureBlobInfo | undefined): boolean {
+  return blob?.accessTier?.toLowerCase() === "archive";
 }
 
 export type DiffClass = "new" | "changed" | "adopt" | "unchanged";
@@ -73,6 +85,14 @@ export interface DiffPlan {
   /** Destination blobs that exist, match in size, but carry no sync metadata. */
   adopted: S4Object[];
   /**
+   * Source objects whose destination blob is archived and has to be written
+   * (it changed, or it needs its sync metadata). Azure rejects every write to
+   * an archived blob, so these need a rehydration (or a delete) first.
+   *
+   * They are also listed in `changed` / `adopted`.
+   */
+  archived: S4Object[];
+  /**
    * Source objects that are already in sync.
    *
    * Only the counters are kept: on a re-run of a bucket with millions of
@@ -106,6 +126,7 @@ export async function diffPlan(
     added: [],
     changed: [],
     adopted: [],
+    archived: [],
     unchanged: { count: 0, bytes: 0 },
     extras: [],
     invalid: [],
@@ -123,6 +144,9 @@ export async function diffPlan(
     const blob = destination.get(name);
     if (blob) matched.add(name);
     const klass = classify(source, blob, options);
+    if ((klass === "changed" || klass === "adopt") && isArchivedBlob(blob)) {
+      plan.archived.push(source);
+    }
     switch (klass) {
       case "new":
         plan.added.push(source);
@@ -160,6 +184,8 @@ export interface PlanSummary {
   unchanged: ClassStats;
   extra: ClassStats;
   invalid: ClassStats;
+  /** Destination blobs that are archived and need a write. */
+  archived: ClassStats;
   totalSourceBytes: number;
   totalToCopyBytes: number;
   largest: Array<{ key: string; size: number }>;
@@ -191,6 +217,7 @@ export function summarizePlan(plan: DiffPlan, largestCount = 10): PlanSummary {
     unchanged: plan.unchanged,
     extra: stats(plan.extras),
     invalid: { count: plan.invalid.length, bytes: 0 },
+    archived: stats(plan.archived),
     totalSourceBytes,
     totalToCopyBytes: stats(plan.added).bytes + stats(plan.changed).bytes,
     largest: all.slice(0, largestCount).map((s) => ({ key: s.key, size: s.size })),

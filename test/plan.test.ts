@@ -3,6 +3,7 @@ import {
   classify,
   diffPlan,
   inDeletionScope,
+  isArchivedBlob,
   summarizePlan,
   syncMetadata,
   type AzureBlobInfo,
@@ -189,5 +190,43 @@ describe("inDeletionScope", () => {
   test("only prefixed blobs are in scope with a prefix", () => {
     expect(inDeletionScope("backup/a.txt", "backup/")).toBe(true);
     expect(inDeletionScope("other/a.txt", "backup/")).toBe(false);
+  });
+});
+
+describe("archived destination blobs", () => {
+  test("isArchivedBlob looks at the access tier", () => {
+    expect(isArchivedBlob(blob({ accessTier: "Archive" }))).toBe(true);
+    expect(isArchivedBlob(blob({ accessTier: "archive" }))).toBe(true);
+    expect(isArchivedBlob(blob({ accessTier: "Hot" }))).toBe(false);
+    expect(isArchivedBlob(blob())).toBe(false);
+    expect(isArchivedBlob(undefined)).toBe(false);
+  });
+
+  test("a changed object with an archived destination is reported as archived", async () => {
+    const plan = await diffPlan(
+      [source({ size: 2000 })],
+      new Map([["videos/clip.mp4", blob({ size: 1000, accessTier: "Archive" })]]),
+    );
+    expect(plan.changed).toHaveLength(1);
+    expect(plan.archived.map((item) => item.key)).toEqual(["videos/clip.mp4"]);
+    expect(summarizePlan(plan).archived).toEqual({ count: 1, bytes: 2000 });
+  });
+
+  test("an adoptable object with an archived destination is reported as archived", async () => {
+    const plan = await diffPlan(
+      [source()],
+      new Map([["videos/clip.mp4", blob({ metadata: {}, accessTier: "Archive" })]]),
+    );
+    expect(plan.adopted).toHaveLength(1);
+    expect(plan.archived).toHaveLength(1);
+  });
+
+  test("an unchanged archived blob is not reported", async () => {
+    const plan = await diffPlan(
+      [source()],
+      new Map([["videos/clip.mp4", blob({ accessTier: "Archive" })]]),
+    );
+    expect(plan.archived).toEqual([]);
+    expect(plan.unchanged.count).toBe(1);
   });
 });

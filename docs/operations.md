@@ -92,3 +92,12 @@ which of the two it was.
 **Azure says `CannotVerifyCopySource`** when it cannot fetch the presigned
 URL. `s4-to-az` then refreshes the URL and retries; if it keeps failing, run
 `s4-to-az doctor` to see the underlying S4 error.
+
+**`This operation is not permitted on an archived blob.`** (HTTP 409,
+`InvalidBlobTier`) means the destination blob is in the Archive tier and Azure
+refuses to write to it. The source object really changed; the blob just has to
+be rehydrated (or deleted) first. See "Archived destination blobs" in
+[usage.md](usage.md): `--archived-blobs=delete` (the default) deletes the blob
+and copies the source over it right away, `--archived-blobs=rehydrate` starts
+a rehydration and leaves the object pending, `--archived-blobs=skip` leaves it
+alone.

@@ -199,6 +199,10 @@ interface MockBlob {
   metadata: Record<string, string>;
   contentType: string;
   tier: string;
+  /** Target tier while a rehydration is in progress (the blob stays archived). */
+  rehydrating?: string;
+  /** Priority of the rehydration in progress. */
+  rehydratePriority?: string;
   etag: string;
   lastModified: string;
   uncommitted: Map<string, Uint8Array>;
@@ -237,6 +241,12 @@ export interface MockAzure {
   putBlob(name: string, body?: Uint8Array): Promise<void>;
   /** Delete a blob directly (bypassing the app). */
   deleteBlob(name: string): Promise<void>;
+  /** Move a blob into the Archive tier directly (bypassing the app). */
+  archiveBlob(name: string): Promise<void>;
+  /** Finish a rehydration that the app started: the blob becomes readable. */
+  completeRehydration(name: string): void;
+  /** The Set Blob Tier requests the app made, in order. */
+  tierRequests(): Array<{ name: string; tier: string; priority: string | null }>;
   resetCounters(): void;
   close(): void;
 }
@@ -255,6 +265,7 @@ export function startMockAzure(options: { account?: string } = {}): MockAzure {
   const blockFailures = new Map<string, { count: number; status: number; code: string }>();
   let failedCopies = 0;
   let failedBlocks = 0;
+  const tierLog: Array<{ name: string; tier: string; priority: string | null }> = [];
 
   const requestId = () => `mock-${Math.random().toString(16).slice(2)}`;
   const now = () => new Date().toUTCString();
@@ -376,6 +387,47 @@ ${items}
         });
         return metadata;
       };
+
+      // An archived blob can be read (its properties), deleted and rehydrated,
+      // but not written to.
+      const archived =
+        blob?.tier === "Archive" &&
+        !(
+          request.method === "DELETE" ||
+          (request.method === "PUT" && comp === "tier") ||
+          ((request.method === "GET" || request.method === "HEAD") && comp !== "blocklist")
+        );
+      if (archived) {
+        return xmlError(
+          409,
+          "InvalidBlobTier",
+          "This operation is not permitted on an archived blob.",
+        );
+      }
+
+      // Set Blob Tier (this starts a rehydration when the blob is archived)
+      if (request.method === "PUT" && comp === "tier") {
+        if (!blob) return xmlError(404, "BlobNotFound", `${blobName} not found`);
+        const tier = request.headers.get("x-ms-access-tier") ?? "Hot";
+        const priority = request.headers.get("x-ms-rehydrate-priority");
+        tierLog.push({ name: blobName, tier, priority });
+        if (blob.tier === "Archive" && tier !== "Archive") {
+          if (blob.rehydrating) {
+            return xmlError(
+              409,
+              "RehydratePriorityCannotBeDowngraded",
+              "the blob is already being rehydrated",
+            );
+          }
+          // Azure keeps the blob archived until the rehydration has finished.
+          blob.rehydrating = tier;
+          blob.rehydratePriority = priority ?? "Standard";
+        } else {
+          blob.tier = tier;
+        }
+        const headers = commonHeaders();
+        return new Response(null, { status: 200, headers });
+      }
 
       // Put Block (From URL)
       if (request.method === "PUT" && comp === "block") {
@@ -656,9 +708,32 @@ ${items}
         throw new Error(`mock delete failed: ${response.status}`);
       }
     },
+    async archiveBlob(name) {
+      const response = await fetch(
+        `${server.url}/${account}/dest/${name}?comp=tier`,
+        {
+          method: "PUT",
+          headers: { "x-ms-access-tier": "Archive" },
+        },
+      );
+      if (!response.ok) throw new Error(`mock archive failed: ${response.status}`);
+    },
+    completeRehydration(name) {
+      const found = this.blob(name);
+      if (!found) throw new Error(`mock: no blob ${name}`);
+      if (found.rehydrating) {
+        found.tier = found.rehydrating;
+        found.rehydrating = undefined;
+        found.rehydratePriority = undefined;
+      }
+    },
+    tierRequests() {
+      return [...tierLog];
+    },
     resetCounters() {
       sourceFetches = 0;
       sourceLog.length = 0;
+      tierLog.length = 0;
       failBlockCounter = 0;
       failBlockAt = 0;
       copyFailures.clear();
